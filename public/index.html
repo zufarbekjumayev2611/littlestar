@@ -244,6 +244,11 @@ table.lb td.p{font-weight:900;width:46px;text-align:center}
 table.lb td.s{font-weight:900;color:#e0a800;white-space:nowrap}
 table.lb small{display:block;color:#7a74a8;font-weight:700}
 .rev{border-radius:18px;padding:14px;margin:10px 0;background:#f7f5ff}
+.numans{display:flex;flex-direction:column;gap:8px;margin:6px 0}
+.numans input{font:inherit;font-weight:900;font-size:clamp(22px,3vw,30px);padding:14px 18px;border-radius:18px;border:3px solid #e6e1ff;outline:none;color:var(--ink);max-width:340px;width:100%}
+.numans input:focus{border-color:var(--purple)}
+.ansbox{display:inline-block;border-radius:14px;padding:10px 14px;font-weight:900;margin:4px 8px 4px 0}
+.ansbox.r{background:#d8f7e7;color:#0f7a49}.ansbox.w{background:#ffe0ea;color:#c2185b}.ansbox.n{background:#f1eeff;color:#5b33c9}
 .rev .expl{margin-top:10px;background:#fff6d6;border-radius:12px;padding:10px 12px;font-weight:700}
 @media (max-width:860px){.run{grid-template-columns:1fr}.side{position:static;order:-1}.ngrid{grid-template-columns:repeat(10,1fr);max-height:none}.timer{font-size:26px}}
 </style>
@@ -764,9 +769,13 @@ const SEC_UI={
   pm1:{ic:'🏛️',bg:'linear-gradient(135deg,#3d8bff,#5fb0ff)',d:'Matematika — 30 ta test (10 yengil, 10 o‘rta, 10 murakkab).'},
   pm2:{ic:'🎓',bg:'linear-gradient(135deg,#8e5cff,#b07bff)',d:'Matematika (tanqidiy fikrlash, masala yechish) — 40 ta, ingliz tili — 40 ta.'},
   ixt:{ic:'🏫',bg:'linear-gradient(135deg,#1fa36b,#3fd6a8)',d:'Matematika — 30 ta (10 tasi mantiqiy fikrlash), ingliz tili — 15 ta. 105 daqiqa.'},
-  ol3:{ic:'🥇',bg:'linear-gradient(135deg,#ff9f1c,#ffc145)',d:'3-sinf o‘quvchilari uchun olimpiada masalalari.'},
-  ol4:{ic:'🏆',bg:'linear-gradient(135deg,#ff5c8a,#ff8f6b)',d:'4-sinf o‘quvchilari uchun olimpiada masalalari.'},
 };
+// Olimpiada testlari: 3–11-sinf (saytda “Olimpiada” sahifasida)
+const OLBG=['linear-gradient(135deg,#ff9f1c,#ffc145)','linear-gradient(135deg,#ff5c8a,#ff8f6b)','linear-gradient(135deg,#3d8bff,#5fb0ff)','linear-gradient(135deg,#1fa36b,#3fd6a8)','linear-gradient(135deg,#8e5cff,#b07bff)'];
+[3,4,5,6,7,8,9,10,11].forEach((g,i)=>{SEC_UI['ol'+g]={ic:'🥇',bg:OLBG[i%OLBG.length],d:g+'-sinf o‘quvchilari uchun olimpiada testlari. Natija ball va vaqt bo‘yicha reytingga qo‘shiladi.'}});
+const secUI=id=>SEC_UI[id]||{ic:'📝',bg:OLBG[4],d:''};
+const isOl=sec=>/^ol\d+$/.test(sec);
+const fmtBall=n=>(Math.round((+n||0)*10)/10).toString().replace('.',',');
 const fmtTime=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
 const phoneFmt=p=>p?('+'+p.replace(/^(\d{3})(\d{2})(\d{3})(\d{2})(\d{2})$/,'$1 $2 $3 $4 $5')):'';
 
@@ -851,7 +860,7 @@ async function viewTests(){
   loading();
   let meta;try{meta=await loadMeta();await loadMe()}catch(e){app.innerHTML=errBox(e);return}
   const run=st.get('ls_run',null);
-  const cards=meta.sections.map(s=>{const u=SEC_UI[s.id];const locked=ME&&ME.access&&!ME.access[s.id];
+  const cards=meta.sections.filter(s=>s.group!=='olymp').map(s=>{const u=secUI(s.id);const locked=ME&&ME.access&&!ME.access[s.id];
     return`<button class="scard" data-s="${s.id}" style="background:${u.bg}">${locked?'<span class="lock">🔒 Pullik</span>':s.premium?'<span class="lock">⭐ Premium</span>':''}<span class="ic">${u.ic}</span><b>${esc(s.name)}</b><small>${u.d}</small></button>`}).join('');
   app.innerHTML=`${run&&ME?`<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div style="flex:1"><h3>⏳ Tugallanmagan test</h3><p class="muted" style="margin:0">${esc(run.test.title)} — ${esc((meta.sections.find(s=>s.id===run.test.section)||{}).name||'')}</p></div><button class="btn g" id="cont">Davom ettirish</button></div>`:''}
     <div class="card"><h2>📝 Imtihonlarga tayyorlov</h2><p class="muted" style="margin:4px 0 12px">Test yeching va respublika bo‘yicha o‘rningizni ko‘ring. Reytingga har bir testning birinchi urinishi hisoblanadi.</p>
@@ -866,15 +875,17 @@ async function viewTests(){
 async function viewSection(sec){
   loading();let j;try{j=await api('GET',`/tests?section=${sec}&child=${activeChild}`)}catch(e){app.innerHTML=errBox(e);return}
   const meta=await loadMeta();
-  app.innerHTML=`<div class="bar-top"><button class="back" id="bk">← Orqaga</button><div class="ttl">${SEC_UI[sec].ic} ${esc(j.section.name)}</div></div>
-    <div class="card"><p class="muted" style="margin-top:0">${SEC_UI[sec].d}</p>${kidsBar()}</div>
+  const ol=isOl(sec);
+  app.innerHTML=`<div class="bar-top"><button class="back" id="bk">← Orqaga</button><div class="ttl">${secUI(sec).ic} ${esc(j.section.name)}</div><button class="btn w" id="rk" style="margin-left:auto">🏆 Reyting</button></div>
+    <div class="card"><p class="muted" style="margin-top:0">${secUI(sec).d}${ol?' Reytingga har bir testning <b>birinchi</b> urinishi qo‘shiladi: ko‘p ball to‘plagan yuqorida, ball teng bo‘lsa — tezroq yechgan.':''}</p>${kidsBar()}</div>
     ${j.access?'':`<div class="card"><div class="err">🔒 ${esc(meta.contact_text||'Bu bo‘lim pullik')}</div></div>`}
-    <div class="card"><div class="tlist">${j.tests.length?j.tests.map(t=>`<div class="trow"><div class="nm">${esc(t.title)}<div class="meta">📋 ${t.count} ta savol · ⏱️ ${t.duration_min} daqiqa${t.attempts?` · ${t.attempts} marta yechilgan`:''}</div></div>
-      ${t.first?`<span class="tag g">Natija: ${t.first.correct}/${t.first.total}</span>`:''}${t.best&&t.attempts>1?`<span class="tag">Eng yaxshi: ${t.best.correct}/${t.best.total}</span>`:''}
+    <div class="card"><div class="tlist">${j.tests.length?j.tests.map(t=>`<div class="trow"><div class="nm">${esc(t.title)}<div class="meta">📋 ${t.count} ta savol · ⏱️ ${t.duration_min} daqiqa${t.max_score&&t.max_score!==t.count?` · 🏅 ${fmtBall(t.max_score)} ball`:''}${t.attempts?` · ${t.attempts} marta yechilgan`:''}</div></div>
+      ${t.first?`<span class="tag g">Natija: ${t.max_score&&t.max_score!==t.count?fmtBall(t.first.score)+' / '+fmtBall(t.max_score)+' ball':t.first.correct+'/'+t.first.total} · ⏱️ ${fmtTime(t.first.time_sec)}</span>`:''}${t.best&&t.attempts>1?`<span class="tag">Eng yaxshi: ${t.max_score&&t.max_score!==t.count?fmtBall(t.best.score)+' ball':t.best.correct+'/'+t.best.total}</span>`:''}
       <button class="btn ${t.attempts?'w':'g'}" data-t="${t.id}" ${j.access?'':'disabled'}>${t.attempts?'🔁 Qayta yechish':'▶️ Boshlash'}</button></div>`).join(''):'<p class="muted">Bu bo‘limda hozircha test yo‘q.</p>'}</div></div>`;
-  $('#bk').onclick=viewTests;bindKids(()=>viewSection(sec));
+  $('#bk').onclick=ol?()=>go('olymp',true):viewTests;bindKids(()=>viewSection(sec));
+  $('#rk').onclick=()=>{ratingState.section=sec;ratingState.grade=0;go('rating',true)};
   app.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{const t=j.tests.find(x=>x.id===+b.dataset.t);const c=child();
-    const m=modal(`<h3>${esc(j.section.name)}</h3><p style="font-weight:900;font-size:20px;margin:6px 0">${esc(t.title)}</p><p class="muted">📋 ${t.count} ta savol · ⏱️ ${t.duration_min} daqiqa<br>👦 ${esc(c.name)}</p>${t.attempts?'<div class="ok">Bu qayta urinish bo‘ladi — reytingga birinchi natija hisoblanadi.</div>':'<p class="muted">Vaqt boshlanganidan keyin to‘xtatib bo‘lmaydi. Tayyormisiz?</p>'}<div class="btns"><button class="btn w" id="n">Bekor</button><button class="btn g" id="y">▶️ Boshlash</button></div>`);
+    const m=modal(`<h3>${esc(j.section.name)}</h3><p style="font-weight:900;font-size:20px;margin:6px 0">${esc(t.title)}</p><p class="muted">📋 ${t.count} ta savol · ⏱️ ${t.duration_min} daqiqa${t.max_score&&t.max_score!==t.count?' · 🏅 '+fmtBall(t.max_score)+' ball':''}<br>👦 ${esc(c.name)}</p>${t.attempts?'<div class="ok">Bu qayta urinish bo‘ladi — reytingga birinchi natija hisoblanadi.</div>':'<p class="muted">Vaqt boshlanganidan keyin to‘xtatib bo‘lmaydi. Tayyormisiz?</p>'}<div class="btns"><button class="btn w" id="n">Bekor</button><button class="btn g" id="y">▶️ Boshlash</button></div>`);
     m.querySelector('#n').onclick=()=>m.remove();
     m.querySelector('#y').onclick=async()=>{m.querySelector('#y').disabled=true;try{const s=await api('POST',`/tests/${t.id}/start`,{child:activeChild});m.remove();
       const r={attempt_id:s.attempt_id,test:s.test,questions:s.questions,answers:Array(s.questions.length).fill(null),started:Date.now(),idx:0,child:c.name};st.set('ls_run',r);startRun(r)}
@@ -889,21 +900,26 @@ function startRun(r){
   const L='ABCDEFGH';const total=r.questions.length;const end=r.started+r.test.duration_min*60000;
   const save=()=>st.set('ls_run',r);
   app.innerHTML=`<div class="run"><div class="qcard" id="qc"></div><div class="side"><div class="timer" id="tm"></div><div class="muted" style="text-align:center;margin-bottom:8px" id="cnt"></div><div class="ngrid" id="ng"></div><button class="go" id="fin" style="margin-top:12px;font-size:20px">✅ Yakunlash</button></div></div>`;
-  const drawNav=()=>{$('#ng').innerHTML=r.questions.map((q,i)=>`<button class="${r.answers[i]!=null?'a':''} ${i===r.idx?'c':''}" data-i="${i}">${i+1}</button>`).join('');
-    $('#cnt').textContent=`Javob berildi: ${r.answers.filter(x=>x!=null).length} / ${total}`;
+  const has=v=>v!=null&&v!=='';
+  const drawNav=()=>{$('#ng').innerHTML=r.questions.map((q,i)=>`<button class="${has(r.answers[i])?'a':''} ${i===r.idx?'c':''}" data-i="${i}">${i+1}</button>`).join('');
+    $('#cnt').textContent=`Javob berildi: ${r.answers.filter(has).length} / ${total}`;
     $('#ng').querySelectorAll('button').forEach(b=>b.onclick=()=>{r.idx=+b.dataset.i;save();draw()})};
   const draw=()=>{const q=r.questions[r.idx];
-    $('#qc').innerHTML=`<div class="qhead"><span class="tag">${r.idx+1} / ${total}</span><span class="tag g">${esc(q.subject)}</span><span class="muted">${esc(r.test.title)} · ${esc(r.child||'')}</span></div>
+    const num=q.kind==='number';
+    $('#qc').innerHTML=`<div class="qhead"><span class="tag">${r.idx+1} / ${total}</span><span class="tag g">${esc(q.subject)}</span>${q.points&&q.points!==1?`<span class="tag">🏅 ${fmtBall(q.points)} ball</span>`:''}<span class="muted">${esc(r.test.title)} · ${esc(r.child||'')}</span></div>
       <div class="qtext">${esc(q.text)}</div>${q.image?`<img class="qimg" src="${esc(q.image)}" alt="">`:''}
-      <div class="aopts">${q.options.map((o,k)=>`<button class="aopt ${r.answers[r.idx]===k?'sel':''}" data-k="${k}"><span class="L">${L[k]}</span><span>${esc(o)}</span></button>`).join('')}</div>
+      ${num?`<div class="numans"><input id="na" inputmode="decimal" autocomplete="off" maxlength="30" placeholder="Javob: son" value="${esc(r.answers[r.idx]??'')}"><span class="muted">Javobni faqat son bilan yozing (o‘lchov birligisiz). Enter — keyingi savol.</span></div>`
+      :`<div class="aopts">${q.options.map((o,k)=>`<button class="aopt ${r.answers[r.idx]===k?'sel':''}" data-k="${k}"><span class="L">${L[k]}</span><span>${esc(o)}</span></button>`).join('')}</div>`}
       <div class="qnav"><button class="btn w" id="pv" ${r.idx===0?'disabled':''}>← Oldingi</button><button class="btn" id="nx">${r.idx===total-1?'Yakunlash':'Keyingi →'}</button></div>`;
     $('#qc').querySelectorAll('.aopt').forEach(b=>b.onclick=()=>{const k=+b.dataset.k;r.answers[r.idx]=r.answers[r.idx]===k?null:k;save();draw();
       if(r.answers[r.idx]!=null&&r.idx<total-1)setTimeout(()=>{r.idx++;save();draw()},250)});
+    const na=$('#na');if(na){na.oninput=()=>{const v=na.value.trim();r.answers[r.idx]=v===''?null:v;save();drawNav()};
+      na.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(r.idx<total-1){r.idx++;save();draw()}else askFinish()}};if(matchMedia('(pointer:fine)').matches)na.focus()}
     $('#pv').onclick=()=>{r.idx--;save();draw()};
     $('#nx').onclick=()=>{if(r.idx===total-1)askFinish();else{r.idx++;save();draw()}};
     drawNav();};
   const tick=()=>{const left=(end-Date.now())/1000;const t=$('#tm');if(!t)return stopRun();t.textContent='⏱️ '+fmtTime(left);t.classList.toggle('low',left<300);if(left<=0){stopRun();submit(true)}};
-  const askFinish=()=>{const un=r.answers.filter(x=>x==null).length;const m=modal(`<h3>Testni yakunlaysizmi?</h3>${un?`<div class="err">${un} ta savolga javob berilmagan</div>`:'<div class="ok">Barcha savollarga javob berildi 👍</div>'}<div class="btns"><button class="btn w" id="n">Davom etish</button><button class="btn g" id="y">Yakunlash</button></div>`);
+  const askFinish=()=>{const un=r.answers.filter(x=>!has(x)).length;const m=modal(`<h3>Testni yakunlaysizmi?</h3>${un?`<div class="err">${un} ta savolga javob berilmagan</div>`:'<div class="ok">Barcha savollarga javob berildi 👍</div>'}<div class="btns"><button class="btn w" id="n">Davom etish</button><button class="btn g" id="y">Yakunlash</button></div>`);
     m.querySelector('#n').onclick=()=>m.remove();m.querySelector('#y').onclick=()=>{m.remove();submit(false)}};
   const submit=async(auto)=>{stopRun();app.innerHTML='<div class="card" style="text-align:center"><div class="big-score">⏳</div><p class="muted">'+(auto?'Vaqt tugadi! ':'')+'Natija hisoblanmoqda...</p></div>';
     try{const res=await api('POST',`/attempts/${r.attempt_id}/submit`,{answers:r.answers});st.del('ls_run');showResult(r,res)}
@@ -912,19 +928,23 @@ function startRun(r){
   if(Date.now()>=end){stopRun();submit(true)}
 }
 function showResult(r,res){
-  const pct=Math.round(res.correct/Math.max(1,res.total)*100);
+  const pts=res.max_score!=null&&res.max_score!==res.total;
+  const pct=Math.round((pts?res.score/Math.max(1,res.max_score):res.correct/Math.max(1,res.total))*100);
+  const right=q=>q.right!=null?q.right:q.chosen===q.correct;
   if(pct>=70){LS.sWin();LS.confetti(200)}else LS.sGood();
   let filter='all';
-  const drawRev=()=>{$('#rv').innerHTML=res.review.map((q,i)=>({q,i})).filter(({q})=>filter==='all'||q.chosen!==q.correct).map(({q,i})=>`<div class="rev"><div class="qhead"><span class="tag">${i+1}</span><span class="tag ${q.chosen===q.correct?'g':''}">${q.chosen===q.correct?'✅ To‘g‘ri':q.chosen==null?'⚪ Javob berilmagan':'❌ Xato'}</span></div>
-     <div class="qtext" style="font-size:19px">${esc(q.text)}</div>${q.image?`<img class="qimg" src="${esc(q.image)}" alt="">`:''}<div class="aopts">${q.options.map((o,k)=>`<div class="aopt ${k===q.correct?'right':k===q.chosen?'wrong':''}"><span class="L">${'ABCDEFGH'[k]}</span><span>${esc(o)}</span></div>`).join('')}</div>
+  const drawRev=()=>{$('#rv').innerHTML=res.review.map((q,i)=>({q,i})).filter(({q})=>filter==='all'||!right(q)).map(({q,i})=>`<div class="rev"><div class="qhead"><span class="tag">${i+1}</span><span class="tag ${right(q)?'g':''}">${right(q)?'✅ To‘g‘ri':q.chosen==null||q.chosen===''?'⚪ Javob berilmagan':'❌ Xato'}</span>${pts&&q.points?`<span class="tag">${right(q)?'+'+fmtBall(q.points):'0'} / ${fmtBall(q.points)} ball</span>`:''}</div>
+     <div class="qtext" style="font-size:19px">${esc(q.text)}</div>${q.image?`<img class="qimg" src="${esc(q.image)}" alt="">`:''}
+     ${q.kind==='number'?`<div><span class="ansbox ${q.chosen==null||q.chosen===''?'n':right(q)?'r':'w'}">Sizning javobingiz: ${q.chosen==null||q.chosen===''?'—':esc(q.chosen)}</span>${right(q)?'':`<span class="ansbox r">To‘g‘ri javob: ${esc(q.answer)}</span>`}</div>`
+     :`<div class="aopts">${q.options.map((o,k)=>`<div class="aopt ${k===q.correct?'right':k===q.chosen?'wrong':''}"><span class="L">${'ABCDEFGH'[k]}</span><span>${esc(o)}</span></div>`).join('')}</div>`}
      ${q.explanation?`<div class="expl">💡 ${esc(q.explanation)}</div>`:''}</div>`).join('')||'<p class="muted">Xato yo‘q — barakalla! 🎉</p>'};
   const sr=res.section_rank,tr=res.test_rank;
-  app.innerHTML=`<div class="card" style="text-align:center"><div class="muted">${esc(r.test.title)} · ${esc(r.child||'')}</div><div class="big-score" style="margin-top:8px">${res.correct} / ${res.total}</div><p style="font-size:22px;font-weight:900;margin:8px 0">${pct}% · ⏱️ ${fmtTime(res.time_sec)}</p>
+  app.innerHTML=`<div class="card" style="text-align:center"><div class="muted">${esc(r.test.title)} · ${esc(r.child||'')}</div><div class="big-score" style="margin-top:8px">${pts?fmtBall(res.score)+' / '+fmtBall(res.max_score)+' <span style="font-size:.45em">ball</span>':res.correct+' / '+res.total}</div><p style="font-size:22px;font-weight:900;margin:8px 0">${pts?res.correct+' / '+res.total+' to‘g‘ri · ':''}${pct}% · ⏱️ ${fmtTime(res.time_sec)}</p>
      ${res.counted?'':'<div class="ok">Bu qayta urinish. Reytingda birinchi urinish natijasi turadi.</div>'}
-     <div class="ranks"><div class="rk" style="background:var(--blue)"><b>${sr.place?sr.place+'-o‘rin':'—'}</b><span>Respublika (bo‘lim) · ${sr.total} ishtirokchi</span></div>
+     <div class="ranks"><div class="rk" style="background:var(--blue)"><b>${sr.place?sr.place+'-o‘rin':'—'}</b><span>${isOl(r.test.section)?'Respublika · ':'Respublika (bo‘lim) · '}${sr.total} ishtirokchi</span></div>
      <div class="rk" style="background:var(--green)"><b>${sr.region_place?sr.region_place+'-o‘rin':'—'}</b><span>Viloyatingizda · ${sr.region_total} ishtirokchi</span></div>
      <div class="rk" style="background:var(--orange)"><b>${tr.place?tr.place+'-o‘rin':'—'}</b><span>Shu test bo‘yicha · ${tr.total} ishtirokchi</span></div></div>
-     <div class="btns"><button class="btn" id="tb">📝 Testlarga qaytish</button><button class="btn g" id="rb">🏆 Reytingni ko‘rish</button></div></div>
+     <div class="btns"><button class="btn" id="tb">${isOl(r.test.section)?'🥇 Olimpiada testlariga':'📝 Testlarga qaytish'}</button><button class="btn g" id="rb">🏆 Reytingni ko‘rish</button></div></div>
    <div class="card"><div class="qhead"><h3 style="margin:0">Javoblar tahlili</h3><div class="tabs2" style="margin:0"><button class="on" data-f="all">Hammasi</button><button data-f="bad">Xatolar</button></div></div><div id="rv"></div></div>`;
   app.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;app.querySelectorAll('[data-f]').forEach(x=>x.classList.toggle('on',x===b));drawRev()});
   $('#tb').onclick=()=>viewSection(r.test.section);$('#rb').onclick=()=>{ratingState.section=r.test.section;go('rating',true)};drawRev();
@@ -938,19 +958,20 @@ async function viewRating(){
   try{j=await api('GET',`/leaderboard?section=${S.section}&grade=${S.grade}&region=${encodeURIComponent(S.region)}`)}catch(e){app.innerHTML=errBox(e);return}
   const myIds=new Set(j.mine.map(x=>x.id));
   const med=p=>['🥇','🥈','🥉'][p-1]||p;
-  app.innerHTML=`<div class="card"><h2>🏆 Respublika reytingi</h2><p class="muted" style="margin:4px 0 10px">Har bir testning birinchi urinishidagi to‘g‘ri javoblar yig‘indisi (ball). Teng ballda tezroq yechgan yuqorida.</p>
-    <div class="chips" id="rs">${meta.sections.map(s=>`<button class="chip ${S.section===s.id?'on':''}" data-v="${s.id}">${SEC_UI[s.id].ic} ${esc(s.name.replace('Prezident maktablari','PM').replace('Matematika olimpiadasi','Olimpiada'))}</button>`).join('')}</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px"><div class="chips" id="rg">${[[0,'Barcha sinflar'],[3,'3-sinf'],[4,'4-sinf']].map(([v,t])=>`<button class="chip ${S.grade===v?'on':''}" data-v="${v}">${t}</button>`).join('')}</div>
+  app.innerHTML=`<div class="card"><h2>🏆 Respublika reytingi</h2><p class="muted" style="margin:4px 0 10px">Har bir testning <b>birinchi</b> urinishidagi ballar yig‘indisi. Ball teng bo‘lsa — tezroq yechgan yuqorida.</p>
+    <div class="chips" id="rs">${meta.sections.filter(s=>s.group!=='olymp').map(s=>`<button class="chip ${S.section===s.id?'on':''}" data-v="${s.id}">${secUI(s.id).ic} ${esc(s.name.replace('Prezident maktablari','PM'))}</button>`).join('')}</div>
+    <div class="chips" id="rs2" style="margin-top:8px"><span class="muted" style="align-self:center">🥇 Olimpiada:</span>${meta.sections.filter(s=>s.group==='olymp').map(s=>`<button class="chip ${S.section===s.id?'on':''}" data-v="${s.id}">${s.grade}-sinf</button>`).join('')}</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">${isOl(S.section)?'':`<div class="chips" id="rg">${[[0,'Barcha sinflar'],[3,'3-sinf'],[4,'4-sinf']].map(([v,t])=>`<button class="chip ${S.grade===v?'on':''}" data-v="${v}">${t}</button>`).join('')}</div>`}
     <select id="rr" class="chip" style="border:none;font:inherit;font-weight:900"><option value="">🇺🇿 Butun respublika</option>${meta.regions.map(r=>`<option ${S.region===r?'selected':''}>${esc(r)}</option>`).join('')}</select></div></div>
-    ${j.mine.length?`<div class="card"><h3>⭐ Farzandlaringiz o‘rni</h3>${j.mine.map(m=>`<div class="trow"><div class="nm">${esc(m.name)}<div class="meta">${m.score} ball · ${m.tests} ta test</div></div><span class="tag g" style="font-size:18px">${m.place}-o‘rin / ${j.total}</span></div>`).join('')}</div>`:''}
-    <div class="card">${j.top.length?`<table class="lb"><tr><th>#</th><th>O‘quvchi</th><th>Ball</th></tr>${j.top.map(r=>`<tr class="${myIds.has(r.id)?'me':''}"><td class="p">${med(r.place)}</td><td>${esc(r.name)} <span class="tag">${r.grade}-sinf</span><small>${esc(r.region)}${r.district?', '+esc(r.district):''}${r.school?' · '+esc(r.school):''}</small></td><td class="s">${r.score} <small>${r.tests} test</small></td></tr>`).join('')}</table>`:'<p class="muted">Hali natijalar yo‘q. Birinchi bo‘ling! 🚀</p>'}</div>`;
-  app.querySelectorAll('#rs .chip').forEach(b=>b.onclick=()=>{S.section=b.dataset.v;viewRating()});
+    ${j.mine.length?`<div class="card"><h3>⭐ Farzandlaringiz o‘rni</h3>${j.mine.map(m=>`<div class="trow"><div class="nm">${esc(m.name)}<div class="meta">${fmtBall(m.score)} ball · ⏱️ ${fmtTime(m.time)} · ${m.tests} ta test</div></div><span class="tag g" style="font-size:18px">${m.place}-o‘rin / ${j.total}</span></div>`).join('')}</div>`:''}
+    <div class="card">${j.top.length?`<table class="lb"><tr><th>#</th><th>O‘quvchi</th><th>Ball</th></tr>${j.top.map(r=>`<tr class="${myIds.has(r.id)?'me':''}"><td class="p">${med(r.place)}</td><td>${esc(r.name)} <span class="tag">${r.grade}-sinf</span><small>${esc(r.region)}${r.district?', '+esc(r.district):''}${r.school?' · '+esc(r.school):''}</small></td><td class="s">${fmtBall(r.score)} <small>⏱️ ${fmtTime(r.time)}${r.tests>1?' · '+r.tests+' test':''}</small></td></tr>`).join('')}</table>`:'<p class="muted">Hali natijalar yo‘q. Birinchi bo‘ling! 🚀</p>'}</div>`;
+  app.querySelectorAll('#rs .chip, #rs2 .chip').forEach(b=>b.onclick=()=>{S.section=b.dataset.v;if(isOl(S.section))S.grade=0;viewRating()});
   app.querySelectorAll('#rg .chip').forEach(b=>b.onclick=()=>{S.grade=+b.dataset.v;viewRating()});
   $('#rr').onchange=e=>{S.region=e.target.value;viewRating()};
 }
 
 /* ---------- OLIMPIADA bo‘limi (olymp.js) ---------- */
-if(window.OLYMP)Object.assign(ROUTES,window.OLYMP({app,api,loadMe,me:()=>ME,child,kidsBar,bindKids,childForm,go,loading,errBox,modal,token:()=>token}));
+if(window.OLYMP)Object.assign(ROUTES,window.OLYMP({app,api,loadMe,me:()=>ME,child,kidsBar,bindKids,childForm,go,loading,errBox,modal,token:()=>token,viewSection,loadMeta}));
 else ROUTES.olymp=()=>{app.innerHTML=errBox('Olimpiada bo‘limi yuklanmadi. Sahifani yangilang.')};
 
 /* ---------- START ---------- */

@@ -21,7 +21,12 @@ window.OLYMP = function (X) {
   .ol-up{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.ol-up .x{position:relative}.ol-up .x button{position:absolute;top:2px;right:8px;background:#ff5c8a;color:#fff;border-radius:50%;width:28px;height:28px;font-weight:900}
   textarea.ol-ta{font:inherit;font-weight:700;font-size:17px;padding:11px 14px;border-radius:14px;border:3px solid #e6e1ff;width:100%;min-height:110px;resize:vertical;outline:none;color:#23204a}
   textarea.ol-ta:focus{border-color:#8e5cff}
-  .ol-ann{background:#fff6d6;border-radius:16px;padding:12px 14px;margin:8px 0}`;
+  .ol-ann{background:#fff6d6;border-radius:16px;padding:12px 14px;margin:8px 0}
+  .ol-grades{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:10px}
+  .ol-g{border-radius:18px;padding:12px 6px;background:linear-gradient(135deg,#ff9f1c,#ffc145);color:#23204a;font-weight:900;box-shadow:0 5px 0 rgba(0,0,0,.15);display:flex;align-items:baseline;justify-content:center;gap:2px}
+  .ol-g b{font-size:30px}.ol-g span{font-size:15px}
+  .ol-g.on{background:linear-gradient(135deg,#8e5cff,#b07bff);color:#fff;outline:3px solid #ffd23f}
+  .ol-g:active{transform:translateY(3px);box-shadow:none}`;
   document.head.appendChild(css);
 
   const state = { olympiad: null, course: null, lesson: null };
@@ -96,18 +101,28 @@ window.OLYMP = function (X) {
     X.loading();
     try { await X.loadMe(); } catch (e) { app.innerHTML = X.errBox(e); return; }
     const ME = X.me();
-    const hero = `<div class="ol-hero"><h2>🎓 Olimpiadaga tayyorlov</h2><p style="margin:0;font-weight:800">Jonli onlayn darslar, video yechimlar, uyga vazifalar — ularni o‘qituvchi tekshiradi. Olimpiadani tanlang 👇</p></div>`;
-    if (!ME) { app.innerHTML = hero + `<div class="card"><p class="muted" style="margin-top:0">Kursga yozilish uchun akkauntga kiring yoki ro‘yxatdan o‘ting.</p><button class="go" id="lg">👤 Kirish / Ro‘yxatdan o‘tish</button></div>`; $('#lg').onclick = () => X.go('profile', true); return; }
+    const hero = `<div class="ol-hero"><h2>🎓 Olimpiadaga tayyorlov</h2><p style="margin:0;font-weight:800">Olimpiada testlari, jonli onlayn darslar, video yechimlar, uyga vazifalar — ularni o‘qituvchi tekshiradi.</p></div>`;
+    // Olimpiada testlari: 3–11-sinf. Natija saqlanadi, reyting ball va vaqt bo‘yicha.
+    const myGrade = ME && X.child() ? X.child().grade : 0;
+    const testsCard = `<div class="card"><h3>📝 Olimpiada testlari</h3><p class="muted" style="margin:0 0 10px">Sinfingizni tanlang va testni yeching. Natija saqlanadi va respublika reytingiga qo‘shiladi: ko‘p ball to‘plagan yuqorida, ball teng bo‘lsa — tezroq yechgan.</p>
+      <div class="ol-grades">${[3, 4, 5, 6, 7, 8, 9, 10, 11].map((g) => `<button class="ol-g ${g === myGrade ? 'on' : ''}" data-g="${g}"><b>${g}</b><span>-sinf</span></button>`).join('')}</div></div>`;
+    const bindGrades = () => app.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => {
+      if (!X.me()) return X.go('profile', true);
+      if (!X.child()) return X.childForm(null, view);
+      X.viewSection('ol' + b.dataset.g);
+    }));
+    if (!ME) { app.innerHTML = hero + testsCard + `<div class="card"><p class="muted" style="margin-top:0">Test yechish va kursga yozilish uchun akkauntga kiring yoki ro‘yxatdan o‘ting.</p><button class="go" id="lg">👤 Kirish / Ro‘yxatdan o‘tish</button></div>`; $('#lg').onclick = () => X.go('profile', true); bindGrades(); return; }
     if (deep) { const [, k, n] = deep; deep = null; return k === 'l' ? lesson(+n) : k === 'c' ? course(+n) : k === 'p' ? payReturn(+n) : olympiad(+n); }
-    if (!ME.children.length) { app.innerHTML = hero + `<div class="card"><p class="muted" style="margin-top:0">Avval o‘quvchi profilini qo‘shing (ism-familiya, sinf, viloyat).</p><button class="go" id="ak">➕ O‘quvchi qo‘shish</button></div>`; $('#ak').onclick = () => X.childForm(null, view); return; }
+    if (!ME.children.length) { app.innerHTML = hero + testsCard + `<div class="card"><p class="muted" style="margin-top:0">Avval o‘quvchi profilini qo‘shing (ism-familiya, sinf, viloyat).</p><button class="go" id="ak">➕ O‘quvchi qo‘shish</button></div>`; $('#ak').onclick = () => X.childForm(null, view); bindGrades(); return; }
     let olys; try { olys = await X.api('GET', '/academy/olympiads?child=' + X.child().id); } catch (e) { app.innerHTML = X.errBox(e); return; }
     const gr = (g) => (g.length ? (g.length > 1 ? `${g[0]}–${g[g.length - 1]}` : g[0]) + '-sinflar uchun' : 'Kurslar tez orada');
-    app.innerHTML = hero + `<div class="card"><h3>Kim o‘qiydi?</h3>${X.kidsBar()}</div>
+    app.innerHTML = hero + `<div class="card"><h3>Kim o‘qiydi?</h3>${X.kidsBar()}</div>` + testsCard + `
+      <h3 style="color:#fff;margin:18px 4px 10px;font-size:22px">🎓 Tayyorlov kurslari</h3>
       <div class="sgrid">${olys.map((o, i) => `<button class="scard" data-o="${o.id}" style="background:${BG[i % BG.length]}">${o.mine ? '<span class="lock">✅ Siz qatnashyapsiz</span>' : ''}
         <span class="ic">${esc(o.icon)}</span><b>${esc(o.name)}</b><small>${esc(o.description)}</small><small>🎓 ${gr([...new Set(o.grades)])}</small>
         <small style="margin-top:10px;font-weight:900;font-size:16px">Ochish →</small></button>`).join('')}
         <div class="scard" style="background:rgba(255,255,255,.12);box-shadow:none;border:3px dashed rgba(255,255,255,.35)"><span class="ic">🔜</span><b>Boshqa olimpiadalar</b><small>Tez orada yangi olimpiadalarga tayyorlov kurslari qo‘shiladi.</small></div></div>`;
-    X.bindKids(view);
+    X.bindKids(view); bindGrades();
     app.querySelectorAll('[data-o]').forEach((b) => (b.onclick = () => olympiad(+b.dataset.o)));
   }
 
